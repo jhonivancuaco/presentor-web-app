@@ -24,4 +24,4 @@ dist-ssr
 .env
 public/uploads
 .tmp-detailer-web-app
-tsconfig.typecheck.tsbuildinfo
+*.tsbuildinfo

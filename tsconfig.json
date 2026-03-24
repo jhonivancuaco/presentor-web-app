@@ -32,9 +32,6 @@
     ".next/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules",
-    "src/main.tsx",
-    "src/App.tsx",
-    "src/components/Router.tsx"
+    "node_modules"
   ]
 }
