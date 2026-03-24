@@ -6,15 +6,18 @@ import { getAccessContext } from '../../../../src/server/access';
 
 export const runtime = 'nodejs';
 
-export async function GET(request: NextRequest, context: { params: { id: string } }) {
+type RouteContext = { params: Promise<{ id: string }> };
+
+export async function GET(request: NextRequest, context: RouteContext) {
   await connectToDatabase();
+  const { id } = await context.params;
 
   const access = await getAccessContext(request);
   if (!access) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const product = await Product.findById(context.params.id);
+  const product = await Product.findById(id);
   if (!product || product.company_id !== access.companyId) {
     return NextResponse.json({ error: 'Product not found' }, { status: 404 });
   }
@@ -22,15 +25,16 @@ export async function GET(request: NextRequest, context: { params: { id: string 
   return NextResponse.json({ product: toEntity(product) });
 }
 
-export async function PATCH(request: NextRequest, context: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, context: RouteContext) {
   await connectToDatabase();
+  const { id } = await context.params;
 
   const access = await getAccessContext(request);
   if (!access) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const product = await Product.findById(context.params.id);
+  const product = await Product.findById(id);
   if (!product || product.company_id !== access.companyId) {
     return NextResponse.json({ error: 'Product not found' }, { status: 404 });
   }
@@ -63,15 +67,16 @@ export async function PATCH(request: NextRequest, context: { params: { id: strin
   return NextResponse.json({ product: toEntity(updated) });
 }
 
-export async function DELETE(request: NextRequest, context: { params: { id: string } }) {
+export async function DELETE(request: NextRequest, context: RouteContext) {
   await connectToDatabase();
+  const { id } = await context.params;
 
   const access = await getAccessContext(request);
   if (!access) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const product = await Product.findById(context.params.id);
+  const product = await Product.findById(id);
   if (!product || product.company_id !== access.companyId) {
     return NextResponse.json({ error: 'Product not found' }, { status: 404 });
   }

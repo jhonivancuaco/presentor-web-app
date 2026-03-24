@@ -4,6 +4,7 @@ import { getAccessContext } from '../../../src/server/access';
 import { LoginSession, toEntity } from '../../../src/server/models';
 
 export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   await connectToDatabase();

@@ -29,7 +29,9 @@
     "app/**/*.tsx",
     "src/**/*.ts",
     "src/**/*.tsx",
-    ".next/types/**/*.ts"
+    ".next/types/**/*.ts",
+    ".next-staging/types/**/*.ts",
+    ".next-production/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

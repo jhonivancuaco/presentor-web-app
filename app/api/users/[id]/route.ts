@@ -8,8 +8,11 @@ import { generateSecretPassword } from '../../../../src/lib/passwords';
 
 export const runtime = 'nodejs';
 
-export async function PATCH(request: NextRequest, context: { params: { id: string } }) {
+type RouteContext = { params: Promise<{ id: string }> };
+
+export async function PATCH(request: NextRequest, context: RouteContext) {
   await connectToDatabase();
+  const { id } = await context.params;
 
   const access = await getAccessContext(request);
   if (!access) {
@@ -20,7 +23,7 @@ export async function PATCH(request: NextRequest, context: { params: { id: strin
     return NextResponse.json({ error: 'You do not have permission to update users' }, { status: 403 });
   }
 
-  const account = await AppUser.findById(context.params.id);
+  const account = await AppUser.findById(id);
   if (!account || account.company_id !== access.companyId) {
     return NextResponse.json({ error: 'User not found' }, { status: 404 });
   }

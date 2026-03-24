@@ -4,6 +4,7 @@ import { Company } from '../../../src/server/models';
 import { getAccessContext } from '../../../src/server/access';
 
 export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   await connectToDatabase();

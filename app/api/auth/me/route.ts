@@ -4,6 +4,7 @@ import { getUserIdFromRequest } from '../../../../src/server/auth';
 import { buildSession } from '../../../../src/server/session';
 
 export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   await connectToDatabase();
