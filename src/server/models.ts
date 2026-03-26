@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
+import { normalizeUploadUrl } from './uploads';
 
 const stringId = {
   type: String,
@@ -98,7 +99,31 @@ export const LoginSession = mongoose.model('LoginSession', loginSessionSchema);
 export function toEntity<T extends { _id: string; toObject: () => Record<string, unknown> }>(doc: T) {
   const item = doc.toObject();
   const { _id, ...rest } = item;
-  return { id: _id, ...rest };
+  const entity = { id: _id, ...rest } as Record<string, unknown>;
+
+  if ('logo_url' in entity) {
+    entity.logo_url = normalizeUploadUrl(entity.logo_url as string | null | undefined);
+  }
+
+  if ('image_url' in entity) {
+    entity.image_url = normalizeUploadUrl(entity.image_url as string | null | undefined);
+  }
+
+  if (Array.isArray(entity.attachments)) {
+    entity.attachments = entity.attachments.map((attachment) => {
+      if (!attachment || typeof attachment !== 'object') {
+        return attachment;
+      }
+
+      const candidate = attachment as Record<string, unknown>;
+      return {
+        ...candidate,
+        url: normalizeUploadUrl(candidate.url as string | null | undefined),
+      };
+    });
+  }
+
+  return entity;
 }
 
 export function toPublicUser(doc: { _id: string; toObject: () => Record<string, unknown> }) {

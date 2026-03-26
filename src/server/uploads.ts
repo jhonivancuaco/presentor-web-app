@@ -14,6 +14,27 @@ interface UploadOptions {
   invalidTypeMessage: string;
 }
 
+export interface UploadFile {
+  name: string;
+  type: string;
+  size: number;
+  arrayBuffer: () => Promise<ArrayBuffer>;
+}
+
+export function isUploadFile(value: unknown): value is UploadFile {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+
+  const candidate = value as Partial<UploadFile>;
+  return (
+    typeof candidate.name === 'string' &&
+    typeof candidate.type === 'string' &&
+    typeof candidate.size === 'number' &&
+    typeof candidate.arrayBuffer === 'function'
+  );
+}
+
 function ensureUploadsDir(directory: string) {
   const fullPath = path.join(PUBLIC_UPLOADS_DIR, directory);
   if (!fs.existsSync(fullPath)) {
@@ -22,7 +43,7 @@ function ensureUploadsDir(directory: string) {
   return fullPath;
 }
 
-function extensionFor(file: File, defaultExtension: string) {
+function extensionFor(file: UploadFile, defaultExtension: string) {
   const fromName = path.extname(file.name || '').toLowerCase();
   if (fromName) {
     return fromName;
@@ -36,7 +57,7 @@ function extensionFor(file: File, defaultExtension: string) {
   return defaultExtension;
 }
 
-export async function saveUpload(file: File, origin: string, options: UploadOptions) {
+export async function saveUpload(file: UploadFile, origin: string, options: UploadOptions) {
   const extension = extensionFor(file, options.defaultExtension);
   const mimeAllowed = options.allowedMimeTypes.includes(file.type);
   const extensionAllowed = options.allowedExtensions?.includes(extension) ?? false;
@@ -57,7 +78,33 @@ export async function saveUpload(file: File, origin: string, options: UploadOpti
   const buffer = Buffer.from(await file.arrayBuffer());
   await fs.promises.writeFile(destination, buffer);
 
-  return `${origin}/uploads/${options.directory}/${filename}`;
+  return `/uploads/${options.directory}/${filename}`;
+}
+
+export function normalizeUploadUrl(url: string | null | undefined) {
+  if (!url || typeof url !== 'string') {
+    return null;
+  }
+
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  if (trimmed.startsWith('/uploads/')) {
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.pathname.startsWith('/uploads/')) {
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+  } catch {
+    // Leave non-URL values unchanged.
+  }
+
+  return trimmed;
 }
 
 export async function deleteUploadByUrl(url: string, origin: string) {

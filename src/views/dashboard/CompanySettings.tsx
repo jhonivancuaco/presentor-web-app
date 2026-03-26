@@ -38,12 +38,6 @@ export function CompanySettings() {
       setSaving(false);
       return;
     }
-    if (!logoUrl) {
-      setError('Company logo is required');
-      setSaving(false);
-      return;
-    }
-
     let nextLogoUrl = logoUrl;
 
     if (logoFile) {
@@ -57,13 +51,13 @@ export function CompanySettings() {
     }
 
     try {
-      await api.updateCompany({
+      const updatedCompany = await api.updateCompany({
         name: companyName,
         logo_url: nextLogoUrl || null,
         theme_color: themeColor,
       });
 
-      setLogoUrl(nextLogoUrl);
+      setLogoUrl(updatedCompany.logo_url || '');
       setLogoFile(null);
       setSuccess('Company settings updated successfully!');
       await refreshProfile();
@@ -124,7 +118,6 @@ export function CompanySettings() {
 
             <LogoUploadField
               label="Company Logo"
-              required
               value={logoUrl}
               hasPendingFile={Boolean(logoFile)}
               onChange={(file, previewUrl) => {
@@ -143,7 +136,11 @@ export function CompanySettings() {
               <button
                 type="submit"
                 disabled={saving}
-                className="w-full bg-blue-600 text-white py-2.5 rounded-lg font-semibold hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full text-white py-2.5 rounded-lg font-semibold hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-offset-2 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+                style={{
+                  backgroundColor: themeColor,
+                  boxShadow: `0 0 0 2px ${themeColor}26`,
+                }}
               >
                 {saving ? 'Saving Changes...' : 'Save Changes'}
               </button>

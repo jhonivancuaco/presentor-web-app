@@ -1,12 +1,13 @@
 'use client';
 
-import { ReactNode, useEffect, useState } from 'react';
+import { ChangeEvent, ReactNode, useEffect, useState } from 'react';
 import {
   LayoutDashboard,
   Users,
   Package,
   Building2,
   History,
+  BarChart3,
   LogOut,
   Menu,
   X,
@@ -16,6 +17,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { usePathname, useRouter } from 'next/navigation';
 import { canManageCompany, canManageUsers } from '../lib/roles';
 import { api } from '../lib/api';
+import type { Company } from '../lib/types';
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -35,15 +37,20 @@ const navItems: NavItem[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, path: '/dashboard' },
   { id: 'users', label: 'Users', icon: Users, path: '/dashboard/users', requiresUsersAccess: true },
   { id: 'logins', label: 'Logins', icon: History, path: '/dashboard/logins', requiresUsersAccess: true },
+  { id: 'reports', label: 'Reports', icon: BarChart3, path: '/dashboard/reports', requiresUsersAccess: true },
   { id: 'products', label: 'Products', icon: Package, path: '/dashboard/products' },
   { id: 'settings', label: 'Company Settings', icon: Building2, path: '/dashboard/settings', requiresCompanyAccess: true },
 ];
 
 export function DashboardLayout({ children, currentPage }: DashboardLayoutProps) {
-  const { profile, company, signOut } = useAuth();
+  const { profile, company, signOut, selectDeveloperCompany } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [developerCompanies, setDeveloperCompanies] = useState<Company[]>([]);
+  const [companyOptionsLoading, setCompanyOptionsLoading] = useState(false);
+  const [companySwitching, setCompanySwitching] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
+  const isDeveloperSession = profile?.base_role === 'developer';
 
   useEffect(() => {
     if (!pathname?.startsWith('/dashboard')) {
@@ -53,9 +60,61 @@ export function DashboardLayout({ children, currentPage }: DashboardLayoutProps)
     api.setLastDashboardPath(pathname, company?.id || profile?.company_id || null);
   }, [company?.id, pathname, profile?.company_id]);
 
+  useEffect(() => {
+    if (!isDeveloperSession) {
+      setDeveloperCompanies([]);
+      setCompanyOptionsLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setCompanyOptionsLoading(true);
+
+    api.listDeveloperCompanies()
+      .then((items) => {
+        if (!cancelled) {
+          setDeveloperCompanies(items);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDeveloperCompanies([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setCompanyOptionsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isDeveloperSession]);
+
   const handleSignOut = async () => {
     await signOut();
-    router.push('/login');
+    window.location.replace(`/login?logout=${Date.now()}`);
+  };
+
+  const handleDeveloperCompanyChange = async (event: ChangeEvent<HTMLSelectElement>) => {
+    const nextCompanyId = event.target.value;
+    if (!nextCompanyId || nextCompanyId === company?.id || companySwitching) {
+      return;
+    }
+
+    setCompanySwitching(true);
+    const { error } = await selectDeveloperCompany(nextCompanyId);
+
+    if (error) {
+      setCompanySwitching(false);
+      return;
+    }
+
+    const nextPath = api.getLastDashboardPath(nextCompanyId) || '/dashboard';
+    router.replace(nextPath);
+    router.refresh();
+    setCompanySwitching(false);
   };
 
   const filteredNavItems = navItems.filter((item) => {
@@ -95,6 +154,24 @@ export function DashboardLayout({ children, currentPage }: DashboardLayoutProps)
           </div>
 
           <div className="flex items-center space-x-4">
+            {isDeveloperSession && (
+              <div className="hidden md:flex flex-col items-end">
+                <select
+                  id="developer-company-switcher"
+                  value={company?.id || ''}
+                  onChange={handleDeveloperCompanyChange}
+                  disabled={companyOptionsLoading || companySwitching || developerCompanies.length === 0}
+                  className="min-w-[220px] rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 outline-none transition-colors focus:border-gray-400 disabled:cursor-not-allowed disabled:bg-gray-100"
+                >
+                  {!company?.id && <option value="">Select company</option>}
+                  {developerCompanies.map((developerCompany) => (
+                    <option key={developerCompany.id} value={developerCompany.id}>
+                      {developerCompany.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="text-right hidden sm:block">
               <div className="text-sm font-medium text-gray-900">
                 {profile?.name}

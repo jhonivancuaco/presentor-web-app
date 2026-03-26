@@ -7,6 +7,7 @@ import { buildSession } from '../../../../src/server/session';
 import { signToken } from '../../../../src/server/auth';
 import { generateSecretPassword } from '../../../../src/lib/passwords';
 import { recordLoginSession } from '../../../../src/server/login-sessions';
+import { normalizeUploadUrl } from '../../../../src/server/uploads';
 
 export const runtime = 'nodejs';
 
@@ -27,7 +28,7 @@ export async function POST(request: NextRequest) {
       themeColor,
     } = await request.json();
 
-    if (!username || !email || !password || !name || !companyName || !companyLogo) {
+    if (!username || !email || !password || !name || !companyName) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
@@ -54,7 +55,7 @@ export async function POST(request: NextRequest) {
 
     const company = await Company.create({
       name: companyName,
-      logo_url: companyLogo,
+      logo_url: normalizeUploadUrl(companyLogo) || null,
       theme_color: themeColor || '#007bff',
       updated_at: new Date(),
     });

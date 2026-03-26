@@ -3,6 +3,7 @@ import { connectToDatabase } from '../../../../src/server/db';
 import { Company, toEntity } from '../../../../src/server/models';
 import { canManageCompany } from '../../../../src/lib/roles';
 import { getAccessContext } from '../../../../src/server/access';
+import { normalizeUploadUrl } from '../../../../src/server/uploads';
 
 export const runtime = 'nodejs';
 
@@ -21,7 +22,7 @@ export async function PATCH(request: NextRequest) {
   const body = await request.json();
   const updates: Record<string, unknown> = {};
   if (body.name !== undefined) updates.name = body.name;
-  if (body.logo_url !== undefined) updates.logo_url = body.logo_url;
+  if (body.logo_url !== undefined) updates.logo_url = normalizeUploadUrl(body.logo_url);
   if (body.theme_color !== undefined) updates.theme_color = body.theme_color;
 
   const company = await Company.findByIdAndUpdate(access.companyId, { ...updates, updated_at: new Date() }, { new: true });

@@ -24,6 +24,7 @@ export interface UserProfile {
   team?: string | null;
   secret_password?: string | null;
   role: UserRole;
+  base_role?: UserRole;
   company_id: string | null;
   created_at: string;
   updated_at: string;

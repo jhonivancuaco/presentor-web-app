@@ -1,10 +1,28 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { History, Search, Shield, UserRound } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { DashboardLayout } from '../../components/DashboardLayout';
 import { api } from '../../lib/api';
 import type { LoginSession } from '../../lib/types';
+
+const LOGS_PER_PAGE = 10;
+
+interface LoginSessionGroup {
+  id: string;
+  session_id: string;
+  started_at: string;
+  ended_at: string;
+  user_id: string;
+  user_name: string;
+  user_email: string;
+  username?: string | null;
+  role: string;
+  method: string;
+  source: string;
+  company_name: string;
+  event_count: number;
+  items: LoginSession[];
+}
 
 function formatDateTime(value: string) {
   const date = new Date(value);
@@ -15,11 +33,90 @@ function formatDateTime(value: string) {
   return date.toLocaleString();
 }
 
+function getDurationText(startValue: string, endValue: string) {
+  const start = new Date(startValue).getTime();
+  const end = new Date(endValue).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) {
+    return '-';
+  }
+
+  const totalSeconds = Math.round((end - start) / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  const minuteLabel = minutes === 1 ? 'minute' : 'minutes';
+  const secondLabel = seconds === 1 ? 'second' : 'seconds';
+  return `${minutes} ${minuteLabel} and ${seconds} ${secondLabel}`;
+}
+
+function toActivityTitle(log: LoginSession) {
+  return String(log.method || 'login')
+    .trim()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+function groupLogsIntoSessions(logs: LoginSession[]) {
+  const grouped = new Map<string, LoginSessionGroup>();
+
+  logs.forEach((log) => {
+    const key = String(log.session_id || log.id).trim();
+    if (!key) {
+      return;
+    }
+
+    const existing = grouped.get(key);
+    if (!existing) {
+      grouped.set(key, {
+        id: key,
+        session_id: key,
+        started_at: log.created_at,
+        ended_at: log.created_at,
+        user_id: log.user_id,
+        user_name: log.user_name,
+        user_email: log.user_email,
+        username: log.username,
+        role: log.role,
+        method: log.method,
+        source: log.source,
+        company_name: log.company_name,
+        event_count: 1,
+        items: [log],
+      });
+      return;
+    }
+
+    existing.items.push(log);
+    existing.event_count = existing.items.length;
+
+    if (new Date(log.created_at).getTime() < new Date(existing.started_at).getTime()) {
+      existing.started_at = log.created_at;
+    }
+
+    if (new Date(log.created_at).getTime() > new Date(existing.ended_at).getTime()) {
+      existing.ended_at = log.created_at;
+      existing.method = log.method;
+      existing.source = log.source;
+      existing.role = log.role;
+    }
+  });
+
+  return Array.from(grouped.values())
+    .map((group) => ({
+      ...group,
+      items: [...group.items].sort(
+        (left, right) => new Date(left.created_at).getTime() - new Date(right.created_at).getTime()
+      ),
+    }))
+    .sort((left, right) => new Date(right.ended_at).getTime() - new Date(left.ended_at).getTime());
+}
+
 export function LoginsPage() {
   const [logs, setLogs] = useState<LoginSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
+  const [openSessionId, setOpenSessionId] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     const loadLogs = async () => {
@@ -39,13 +136,15 @@ export function LoginsPage() {
     loadLogs();
   }, []);
 
+  const groupedLogs = useMemo(() => groupLogsIntoSessions(logs), [logs]);
+
   const filteredLogs = useMemo(() => {
     const term = query.trim().toLowerCase();
     if (!term) {
-      return logs;
+      return groupedLogs;
     }
 
-    return logs.filter((log) =>
+    return groupedLogs.filter((log) =>
       [
         log.user_name,
         log.user_email,
@@ -54,102 +153,259 @@ export function LoginsPage() {
         log.method,
         log.source,
         log.company_name,
+        log.session_id,
+        ...log.items.map((item) => `${item.method} ${item.source}`),
       ]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(term))
     );
-  }, [logs, query]);
+  }, [groupedLogs, query]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredLogs.length / LOGS_PER_PAGE));
+
+  useEffect(() => {
+    setCurrentPage(1);
+    setOpenSessionId(null);
+  }, [query]);
+
+  useEffect(() => {
+    setCurrentPage((previous) => {
+      if (previous < 1) return 1;
+      if (previous > totalPages) return totalPages;
+      return previous;
+    });
+  }, [totalPages]);
+
+  const paginatedLogs = useMemo(() => {
+    const startIndex = (currentPage - 1) * LOGS_PER_PAGE;
+    return filteredLogs.slice(startIndex, startIndex + LOGS_PER_PAGE);
+  }, [currentPage, filteredLogs]);
+
+  const pageStart = filteredLogs.length === 0 ? 0 : (currentPage - 1) * LOGS_PER_PAGE + 1;
+  const pageEnd = filteredLogs.length === 0 ? 0 : Math.min(currentPage * LOGS_PER_PAGE, filteredLogs.length);
+
+  const paginationItems = useMemo(() => {
+    if (totalPages <= 1) {
+      return [];
+    }
+
+    const pages = new Set([1, totalPages, currentPage - 1, currentPage, currentPage + 1]);
+    return Array.from(pages)
+      .filter((page) => page >= 1 && page <= totalPages)
+      .sort((left, right) => left - right);
+  }, [currentPage, totalPages]);
 
   return (
     <DashboardLayout currentPage="logins">
-      <div className="max-w-7xl mx-auto">
-        <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">Logins</h1>
-            <p className="text-gray-600">Track dashboard access sessions for the current company.</p>
-          </div>
-
-          <div className="relative w-full max-w-md">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <input
-              type="text"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search by user, email, role, method..."
-              className="w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-10 pr-3 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3 mb-8">
-          <div className="rounded-xl bg-white p-6 shadow-sm">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-lg bg-blue-50">
-              <History className="h-6 w-6 text-blue-600" />
+      <div className="max-w-7xl mx-auto space-y-6">
+        <div className="rounded-xl bg-white p-6 shadow-sm">
+          <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h1 className="text-2xl font-semibold text-gray-900">Activity Logs</h1>
+              <p className="text-sm text-gray-600">
+                One row per session. Open Activity to view the available login timeline.
+              </p>
             </div>
-            <div className="text-sm font-medium text-gray-600">Total Sessions</div>
-            <div className="mt-1 text-3xl font-bold text-gray-900">{logs.length}</div>
-          </div>
 
-          <div className="rounded-xl bg-white p-6 shadow-sm">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-lg bg-emerald-50">
-              <UserRound className="h-6 w-6 text-emerald-600" />
-            </div>
-            <div className="text-sm font-medium text-gray-600">Unique Users</div>
-            <div className="mt-1 text-3xl font-bold text-gray-900">
-              {new Set(logs.map((log) => log.user_id)).size}
+            <div className="w-full sm:w-80">
+              <label htmlFor="activity-search" className="mb-1 block text-xs font-medium text-gray-600">
+                Search
+              </label>
+              <input
+                id="activity-search"
+                type="text"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search by user, session, action..."
+                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              />
             </div>
           </div>
 
-          <div className="rounded-xl bg-white p-6 shadow-sm">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-lg bg-amber-50">
-              <Shield className="h-6 w-6 text-amber-600" />
-            </div>
-            <div className="text-sm font-medium text-gray-600">Admin Sessions</div>
-            <div className="mt-1 text-3xl font-bold text-gray-900">
-              {logs.filter((log) => log.role === 'admin').length}
-            </div>
+          <div className="mb-4 text-xs text-gray-500">
+            Showing <span className="font-semibold text-gray-700">{pageStart}</span>-
+            <span className="font-semibold text-gray-700">{pageEnd}</span> of{' '}
+            <span className="font-semibold text-gray-700">{filteredLogs.length}</span> sessions
+            {' '} (Page {currentPage} of {totalPages})
           </div>
-        </div>
 
-        <div className="overflow-hidden rounded-xl bg-white shadow-sm">
           {loading ? (
-            <div className="p-6 text-sm text-gray-500">Loading login sessions...</div>
+            <div className="text-sm text-gray-500">Loading activity logs...</div>
           ) : error ? (
-            <div className="p-6 text-sm text-red-600">{error}</div>
+            <div className="text-sm text-red-600">{error}</div>
           ) : filteredLogs.length === 0 ? (
-            <div className="p-6 text-sm text-gray-500">No login sessions found for this company yet.</div>
+            <div className="text-sm text-gray-500">No activity logs available.</div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Time</th>
-                    <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Name</th>
-                    <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Username</th>
-                    <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Email</th>
-                    <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Access</th>
-                    <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Method</th>
-                    <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Source</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 bg-white">
-                  {filteredLogs.map((log) => (
-                    <tr key={log.id}>
-                      <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-700">{formatDateTime(log.created_at)}</td>
-                      <td className="whitespace-nowrap px-6 py-4 text-sm font-medium text-gray-900">{log.user_name}</td>
-                      <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-700">{log.username || '-'}</td>
-                      <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-700">{log.user_email}</td>
-                      <td className="whitespace-nowrap px-6 py-4 text-sm capitalize text-gray-700">{log.role}</td>
-                      <td className="whitespace-nowrap px-6 py-4 text-sm capitalize text-gray-700">
-                        {String(log.method).replace(/-/g, ' ')}
-                      </td>
-                      <td className="whitespace-nowrap px-6 py-4 text-sm capitalize text-gray-700">{log.source}</td>
+            <>
+              <div className="overflow-hidden rounded-lg border border-gray-200">
+                <table className="w-full table-fixed text-sm text-gray-700">
+                  <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                    <tr>
+                      <th className="px-4 py-3 text-left font-semibold">Start Time</th>
+                      <th className="px-4 py-3 text-left font-semibold">End Time</th>
+                      <th className="px-4 py-3 text-left font-semibold">User</th>
+                      <th className="px-4 py-3 text-left font-semibold">Identifier</th>
+                      <th className="px-4 py-3 text-left font-semibold">Method</th>
+                      <th className="px-4 py-3 text-left font-semibold">Source</th>
+                      <th className="px-4 py-3 text-left font-semibold">Count</th>
+                      <th className="px-4 py-3 text-left font-semibold">Activity</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {paginatedLogs.map((log) => {
+                      const isOpen = openSessionId === log.id;
+                      return (
+                        <Fragment key={log.id}>
+                          <tr className="border-t border-gray-100 align-top">
+                            <td className="px-4 py-3">{formatDateTime(log.started_at)}</td>
+                            <td className="px-4 py-3">{formatDateTime(log.ended_at)}</td>
+                            <td className="px-4 py-3">{log.user_name || '-'}</td>
+                            <td className="truncate px-4 py-3">{log.username || log.user_email || '-'}</td>
+                            <td className="px-4 py-3 capitalize">{String(log.method || '-').replace(/-/g, ' ')}</td>
+                            <td className="px-4 py-3 capitalize">{log.source || '-'}</td>
+                            <td className="px-4 py-3 font-semibold text-gray-800">{log.event_count}</td>
+                            <td className="px-4 py-3">
+                              <button
+                                type="button"
+                                onClick={() => setOpenSessionId((current) => (current === log.id ? null : log.id))}
+                                className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
+                              >
+                                {isOpen ? 'Hide Activity' : 'View Activity'}
+                              </button>
+                            </td>
+                          </tr>
+
+                          {isOpen && (
+                            <tr className="border-t border-gray-100">
+                              <td colSpan={8} className="bg-gray-50 px-4 py-4">
+                                <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+                                  <div className="rounded-lg border border-gray-200 bg-white">
+                                    <div className="border-b border-gray-200 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-600">
+                                      Activity Timeline
+                                    </div>
+                                    <div className="max-h-72 overflow-auto px-3 py-2">
+                                      <div className="space-y-2">
+                                        {log.items.map((item) => (
+                                          <div
+                                            key={item.id}
+                                            className="rounded border border-gray-100 bg-gray-50 px-3 py-2"
+                                          >
+                                            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                                              <div className="text-sm font-medium text-gray-800">
+                                                {toActivityTitle(item)}
+                                              </div>
+                                              <div className="text-xs text-gray-500">
+                                                {formatDateTime(item.created_at)}
+                                              </div>
+                                            </div>
+                                            <div className="mt-1 text-xs text-gray-600">
+                                              {item.company_name} via {String(item.source || 'dashboard').replace(/-/g, ' ')}
+                                            </div>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="rounded-lg border border-gray-200 bg-white p-3 text-xs">
+                                    <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-600">
+                                      Session Summary
+                                    </div>
+                                    <div className="space-y-2 text-gray-700">
+                                      <div>
+                                        <span className="font-semibold text-gray-900">Start:</span>{' '}
+                                        {formatDateTime(log.started_at)}
+                                      </div>
+                                      <div>
+                                        <span className="font-semibold text-gray-900">End:</span>{' '}
+                                        {formatDateTime(log.ended_at)}
+                                      </div>
+                                      <div>
+                                        <span className="font-semibold text-gray-900">Duration:</span>{' '}
+                                        {getDurationText(log.started_at, log.ended_at)}
+                                      </div>
+                                      <div>
+                                        <span className="font-semibold text-gray-900">Method:</span>{' '}
+                                        <span className="capitalize">{String(log.method || '-').replace(/-/g, ' ')}</span>
+                                      </div>
+                                      <div>
+                                        <span className="font-semibold text-gray-900">Source:</span>{' '}
+                                        <span className="capitalize">{log.source || '-'}</span>
+                                      </div>
+                                      <div>
+                                        <span className="font-semibold text-gray-900">Event Count:</span> {log.event_count}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {totalPages > 1 && (
+                <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="text-xs text-gray-500">
+                    Page <span className="font-semibold text-gray-700">{currentPage}</span> of{' '}
+                    <span className="font-semibold text-gray-700">{totalPages}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage((previous) => Math.max(1, previous - 1))}
+                      disabled={currentPage <= 1}
+                      className="rounded-md border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Previous
+                    </button>
+                    {paginationItems.map((page, index) => {
+                      const previousPage = paginationItems[index - 1];
+                      const showGap = Number.isFinite(previousPage) && page - previousPage > 1;
+                      return (
+                        <Fragment key={`page-${page}`}>
+                          {showGap ? <span className="px-1 text-xs text-gray-400">...</span> : null}
+                          <button
+                            type="button"
+                            onClick={() => setCurrentPage(page)}
+                            className={`rounded-md border px-3 py-1.5 text-xs font-medium ${
+                              page === currentPage
+                                ? 'border-blue-300 bg-blue-50 text-blue-700'
+                                : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                            }`}
+                          >
+                            {page}
+                          </button>
+                        </Fragment>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage((previous) => Math.min(totalPages, previous + 1))}
+                      disabled={currentPage >= totalPages}
+                      className="rounded-md border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
+        </div>
+
+        <div className="rounded-xl border border-dashed border-gray-300 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-gray-900">Analytics Section</h2>
+          <p className="mt-2 text-sm text-gray-600">
+            The original reference includes chart-heavy analytics based on rich per-event activity logs.
+            This project currently stores login session records only, so I matched the session table and
+            expandable details first. If you want the lower analytics area too, I need to add a richer
+            activity-event model and a chart library.
+          </p>
         </div>
       </div>
     </DashboardLayout>

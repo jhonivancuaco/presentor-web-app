@@ -1,6 +1,7 @@
 'use client';
 
 import { useLayoutEffect } from 'react';
+import { updateDocumentIcons } from '../lib/favicon';
 
 export function DashboardLoadingScreen() {
   useLayoutEffect(() => {
@@ -9,28 +10,7 @@ export function DashboardLoadingScreen() {
     }
 
     document.title = 'Loading...';
-
-    const iconSelectors = [
-      "link[rel='icon']",
-      "link[rel='shortcut icon']",
-      "link[rel='apple-touch-icon']",
-    ] as const;
-
-    iconSelectors.forEach((selector, index) => {
-      const rel = selector.match(/rel='([^']+)'/)?.[1] || 'icon';
-      let element = document.querySelector<HTMLLinkElement>(selector);
-
-      if (!element) {
-        element = document.createElement('link');
-        element.rel = rel;
-        document.head.appendChild(element);
-      }
-
-      element.href = '/favicon.ico';
-      if (index === 0) {
-        element.type = 'image/x-icon';
-      }
-    });
+    updateDocumentIcons('/favicon.ico', 'loading');
   }, []);
 
   return (

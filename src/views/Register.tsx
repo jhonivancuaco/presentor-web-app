@@ -44,20 +44,17 @@ export function Register() {
       return;
     }
 
-    if (!companyLogoFile) {
-      setError('Company logo is required');
-      return;
-    }
-
     setLoading(true);
 
     let uploadedLogoUrl = '';
-    try {
-      uploadedLogoUrl = await api.uploadLogo(companyLogoFile);
-    } catch (uploadError) {
-      setError((uploadError as Error).message);
-      setLoading(false);
-      return;
+    if (companyLogoFile) {
+      try {
+        uploadedLogoUrl = await api.uploadLogo(companyLogoFile);
+      } catch (uploadError) {
+        setError((uploadError as Error).message);
+        setLoading(false);
+        return;
+      }
     }
 
     const { error: signUpError } = await signUp({
@@ -229,7 +226,6 @@ export function Register() {
 
                 <LogoUploadField
                   label="Company Logo"
-                  required
                   value={companyLogo}
                   hasPendingFile={Boolean(companyLogoFile)}
                   onChange={(file, previewUrl) => {

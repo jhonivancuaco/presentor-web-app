@@ -20,6 +20,7 @@ export function Login() {
   const { signIn, signOut, user, company, loading: authLoading, requiresCompanySelection, selectDeveloperCompany } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const logoutMarker = searchParams.get('logout');
 
   const getRedirectPath = (companyId?: string | null) => {
     const nextPath = api.normalizeDashboardPath(searchParams.get('next'));
@@ -31,6 +32,21 @@ export function Login() {
       router.replace(getRedirectPath(company?.id || null));
     }
   }, [authLoading, company?.id, requiresCompanySelection, router, searchParams, user]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !logoutMarker) {
+      return;
+    }
+
+    const reloadKey = `presentor_logout_reload:${logoutMarker}`;
+    if (!window.sessionStorage.getItem(reloadKey)) {
+      window.sessionStorage.setItem(reloadKey, '1');
+      window.location.reload();
+      return;
+    }
+
+    window.sessionStorage.removeItem(reloadKey);
+  }, [logoutMarker]);
 
   useEffect(() => {
     if (!user || !requiresCompanySelection) {
@@ -226,7 +242,7 @@ export function Login() {
                   setCompanyModalOpen(false);
                   setIdentifier('');
                   setPassword('');
-                  router.replace('/login');
+                  window.location.replace(`/login?logout=${Date.now()}`);
                 }}
                 className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
               >

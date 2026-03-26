@@ -111,6 +111,29 @@ function clearActingCompanyId() {
   removeStorageValue(getLocalStorage(), ACTING_COMPANY_KEY);
 }
 
+function clearLastDashboardPaths() {
+  const localStorage = getLocalStorage();
+  if (!localStorage) {
+    return;
+  }
+
+  removeStorageValue(localStorage, LAST_DASHBOARD_PATH_KEY);
+
+  try {
+    const keysToRemove: string[] = [];
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (key?.startsWith(LAST_COMPANY_DASHBOARD_PATH_PREFIX)) {
+        keysToRemove.push(key);
+      }
+    }
+
+    keysToRemove.forEach((key) => removeStorageValue(localStorage, key));
+  } catch {
+    // ignore storage iteration failures
+  }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers = new Headers(init.headers);
@@ -226,7 +249,7 @@ export const api = {
     password: string;
     name: string;
     companyName: string;
-    companyLogo: string;
+    companyLogo?: string;
     themeColor?: string;
   }): Promise<SessionData> {
     const data = await request<AuthResponse>('/auth/signup', {
@@ -252,6 +275,7 @@ export const api = {
   signOut() {
     clearToken();
     clearActingCompanyId();
+    clearLastDashboardPaths();
   },
 
   getActingCompanyId,

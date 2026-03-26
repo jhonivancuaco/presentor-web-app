@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { deleteUploadByUrl, saveUpload } from '../../../../src/server/uploads';
+import { deleteUploadByUrl, isUploadFile, saveUpload } from '../../../../src/server/uploads';
 
 export const runtime = 'nodejs';
 
@@ -8,7 +8,7 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData();
     const file = formData.get('file');
 
-    if (!file || !(file instanceof File)) {
+    if (!isUploadFile(file)) {
       return NextResponse.json({ error: 'No file uploaded' }, { status: 400 });
     }
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '../../../src/server/db';
 import { Company } from '../../../src/server/models';
 import { getAccessContext } from '../../../src/server/access';
+import { normalizeUploadUrl } from '../../../src/server/uploads';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
     companies: companies.map((company) => ({
       id: company._id,
       name: company.name,
-      logo_url: company.logo_url,
+      logo_url: normalizeUploadUrl(company.logo_url),
       theme_color: company.theme_color,
       created_at: company.created_at,
       updated_at: company.updated_at,

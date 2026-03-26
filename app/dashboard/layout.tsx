@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '../../src/contexts/AuthContext';
 import { canManageCompany, canManageUsers } from '../../src/lib/roles';
+import { updateDocumentIcons } from '../../src/lib/favicon';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, profile, company, loading, requiresCompanySelection } = useAuth();
@@ -29,7 +30,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       return;
     }
 
-    if ((pathname === '/dashboard/users' || pathname === '/dashboard/logins') && !canManageUsers(profile?.role)) {
+    if (
+      (pathname === '/dashboard/users' || pathname === '/dashboard/logins' || pathname === '/dashboard/reports') &&
+      !canManageUsers(profile?.role)
+    ) {
       router.replace('/dashboard');
       return;
     }
@@ -44,14 +48,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       return;
     }
 
-    const iconSelectors = [
-      "link[rel='icon']",
-      "link[rel='shortcut icon']",
-      "link[rel='apple-touch-icon']",
-    ] as const;
-
     if (!originalHeadRef.current) {
-      const iconElements = iconSelectors
+      const iconElements = [
+        "link[rel='icon']",
+        "link[rel='shortcut icon']",
+        "link[rel='apple-touch-icon']",
+      ]
         .map((selector) => document.querySelector<HTMLLinkElement>(selector))
         .filter((element): element is HTMLLinkElement => Boolean(element));
 
@@ -66,25 +68,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     const nextTitle = loading ? 'Loading...' : company?.name || 'Presentor';
     const nextIcon = loading ? '/favicon.ico' : company?.logo_url || '/favicon.ico';
+    const iconVersion = loading ? 'loading' : company?.updated_at || company?.logo_url || 'default';
 
     document.title = nextTitle;
-
-    iconSelectors.forEach((selector, index) => {
-      const rel = selector.match(/rel='([^']+)'/)?.[1] || 'icon';
-      let element = document.querySelector<HTMLLinkElement>(selector);
-
-      if (!element) {
-        element = document.createElement('link');
-        element.rel = rel;
-        document.head.appendChild(element);
-      }
-
-      element.href = nextIcon;
-      if (index === 0) {
-        element.type = 'image/x-icon';
-      }
-    });
-  }, [company?.logo_url, company?.name, loading, pathname]);
+    updateDocumentIcons(nextIcon, iconVersion);
+  }, [company?.logo_url, company?.name, company?.updated_at, loading, pathname]);
 
   useEffect(() => {
     return () => {
