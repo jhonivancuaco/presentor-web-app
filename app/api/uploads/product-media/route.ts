@@ -20,6 +20,7 @@ export async function POST(request: NextRequest) {
       lowerName.endsWith('.pdf') ||
       lowerName.endsWith('.ppt') ||
       lowerName.endsWith('.pptx');
+    const isHtml = file.type === 'text/html' || lowerName.endsWith('.html') || lowerName.endsWith('.htm');
     const url = await saveUpload(file, request.nextUrl.origin, {
       directory: 'products',
       maxSizeBytes: 10 * 1024 * 1024,
@@ -29,15 +30,21 @@ export async function POST(request: NextRequest) {
             'application/vnd.ms-powerpoint',
             'application/vnd.openxmlformats-officedocument.presentationml.presentation',
           ]
-        : ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
+        : isHtml
+          ? ['text/html']
+          : ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
       allowedExtensions: isDocument
         ? ['.pdf', '.ppt', '.pptx']
-        : ['.png', '.jpg', '.jpeg', '.webp', '.gif'],
-      defaultExtension: isDocument ? '.pdf' : '.png',
-      oversizeMessage: isDocument ? 'Media file must be 10MB or less' : 'Image must be 10MB or less',
+        : isHtml
+          ? ['.html', '.htm']
+          : ['.png', '.jpg', '.jpeg', '.webp', '.gif'],
+      defaultExtension: isDocument ? '.pdf' : isHtml ? '.html' : '.png',
+      oversizeMessage: isDocument || isHtml ? 'Media file must be 10MB or less' : 'Image must be 10MB or less',
       invalidTypeMessage: isDocument
         ? 'Only PDF, PPT, and PPTX files are allowed'
-        : 'Only image uploads are allowed',
+        : isHtml
+          ? 'Only HTML uploads are allowed'
+          : 'Only image uploads are allowed',
     });
 
     return NextResponse.json({ url }, { status: 201 });

@@ -15,6 +15,13 @@ export function ProductsPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
 
   const themeColor = company?.theme_color || '#007bff';
+  const productGridColumns = Number(company?.product_grid_columns || 3);
+  const productGridClassName =
+    productGridColumns >= 4
+      ? 'grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4'
+      : productGridColumns === 2
+        ? 'grid grid-cols-1 gap-6 lg:grid-cols-2'
+        : 'grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3';
 
   const handleDelete = async (product: Product) => {
     if (!confirm(`Are you sure you want to delete "${product.name}"?`)) {
@@ -29,7 +36,7 @@ export function ProductsPage() {
 
   return (
     <DashboardLayout currentPage="products">
-      <div className="max-w-7xl mx-auto">
+      <div className="mx-auto">
         <div className="flex justify-between items-center mb-8">
           <div>
             <h1 className="text-3xl font-bold text-gray-900 mb-2">Products</h1>
@@ -46,7 +53,7 @@ export function ProductsPage() {
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className={productGridClassName}>
             {[1, 2, 3].map((i) => (
               <div key={i} className="bg-white rounded-xl shadow-sm p-6 animate-pulse">
                 <div className="h-40 bg-gray-200 rounded-lg mb-4"></div>
@@ -72,7 +79,7 @@ export function ProductsPage() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className={productGridClassName}>
             {products.map((product) => {
               const productAttachments = product.attachments || [];
 
@@ -137,9 +144,9 @@ export function ProductsPage() {
       </div>
 
       {showCreateModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center p-6 border-b border-gray-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
+          <div className="hide-scrollbar max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white shadow-xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-200 bg-white p-6">
               <h2 className="text-xl font-bold text-gray-900">Add Product</h2>
               <button
                 onClick={() => setShowCreateModal(false)}
@@ -153,6 +160,7 @@ export function ProductsPage() {
               <ProductEditorForm
                 submitLabel="Create"
                 savingLabel="Saving..."
+                submitButtonStyle={{ backgroundColor: themeColor }}
                 onCancel={() => setShowCreateModal(false)}
                 onSaved={async () => {
                   await refreshProducts();

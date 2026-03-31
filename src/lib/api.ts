@@ -1,6 +1,6 @@
 'use client';
 
-import type { Company, LoginSession, Product, SessionData, UserProfile } from './types';
+import type { ActivityLog, Company, LoginSession, Product, SessionData, UserProfile } from './types';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '/api';
 const TOKEN_KEY = 'presentor_token';
@@ -134,7 +134,7 @@ function clearLastDashboardPaths() {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function requestRaw(path: string, init: RequestInit = {}): Promise<Response> {
   const token = getToken();
   const headers = new Headers(init.headers);
   const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
@@ -173,6 +173,16 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   if (response.status === 204) {
+    return response;
+  }
+
+  return response;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await requestRaw(path, init);
+
+  if (response.status === 204) {
     return undefined as T;
   }
 
@@ -184,6 +194,10 @@ interface AuthResponse extends SessionData {
 }
 
 export const api = {
+  async getReportsOverview<T>(): Promise<T> {
+    return request<T>('/reports/overview');
+  },
+
   async uploadLogo(file: File): Promise<string> {
     const form = new FormData();
     form.append('logo', file);
@@ -272,7 +286,35 @@ export const api = {
     return request<SessionData>('/auth/me');
   },
 
-  signOut() {
+  async refreshSession(): Promise<SessionData> {
+    const data = await request<AuthResponse>('/auth/refresh', {
+      method: 'POST',
+    });
+
+    setToken(data.token);
+    return {
+      user: data.user,
+      profile: data.profile,
+      company: data.company,
+    };
+  },
+
+  async changePassword(payload: { currentPassword: string; newPassword: string }): Promise<void> {
+    await request<void>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async signOut() {
+    if (getToken()) {
+      try {
+        await request<void>('/auth/logout', { method: 'POST' });
+      } catch {
+        // keep clearing the local session even if the server-side logout request fails
+      }
+    }
+
     clearToken();
     clearActingCompanyId();
     clearLastDashboardPaths();
@@ -430,5 +472,66 @@ export const api = {
   async listLoginSessions(): Promise<LoginSession[]> {
     const { logs } = await request<{ logs: LoginSession[] }>('/login-events');
     return logs;
+  },
+
+  async listActivityLogs(limit = 200): Promise<ActivityLog[]> {
+    const { logs } = await request<{ logs: ActivityLog[] }>(`/activity-logs?limit=${limit}`);
+    return logs;
+  },
+
+  async listUserActivityLogs(userId: string, limit = 200): Promise<ActivityLog[]> {
+    const { logs } = await request<{ logs: ActivityLog[] }>(`/users/${userId}/activity-logs?limit=${limit}`);
+    return logs;
+  },
+
+  async download(path: string, filename: string) {
+    const response = await requestRaw(path);
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
+  async exportReports(format: 'csv' | 'excel') {
+    const extension = format === 'excel' ? 'xls' : 'csv';
+    await this.download(`/reports/overview/export?format=${format}`, `presentor-reports-overview.${extension}`);
+  },
+
+  async exportLoginEvents(format: 'csv' | 'excel') {
+    const extension = format === 'excel' ? 'xls' : 'csv';
+    await this.download(`/login-events/export?format=${format}`, `presentor-login-events.${extension}`);
+  },
+
+  async appendProductMedia(id: string, attachments: Product['attachments']): Promise<Product> {
+    const { product } = await request<{ product: Product }>(`/products/${id}/media`, {
+      method: 'POST',
+      body: JSON.stringify({ attachments }),
+    });
+    return product;
+  },
+
+  async replaceProductMedia(
+    id: string,
+    targetUrl: string,
+    replacement: Product['attachments'][number]
+  ): Promise<Product> {
+    const { product } = await request<{ product: Product }>(`/products/${id}/media/replace`, {
+      method: 'POST',
+      body: JSON.stringify({ targetUrl, replacement }),
+    });
+    return product;
+  },
+
+  async setProductThumbnail(id: string, payload: { attachmentUrl?: string; thumbnailUrl?: string }): Promise<Product> {
+    const { product } = await request<{ product: Product }>(`/products/${id}/media/thumbnail`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return product;
   },
 };

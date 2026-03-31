@@ -14,6 +14,7 @@ export function CompanySettings() {
   const [logoUrl, setLogoUrl] = useState('');
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [themeColor, setThemeColor] = useState('#007bff');
+  const [productGridColumns, setProductGridColumns] = useState('3');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [saving, setSaving] = useState(false);
@@ -24,6 +25,7 @@ export function CompanySettings() {
       setLogoUrl(company.logo_url || '');
       setLogoFile(null);
       setThemeColor(company.theme_color);
+      setProductGridColumns(String(company.product_grid_columns || 3));
     }
   }, [company]);
 
@@ -55,6 +57,7 @@ export function CompanySettings() {
         name: companyName,
         logo_url: nextLogoUrl || null,
         theme_color: themeColor,
+        product_grid_columns: Number(productGridColumns || 3),
       });
 
       setLogoUrl(updatedCompany.logo_url || '');
@@ -131,6 +134,25 @@ export function CompanySettings() {
               onChange={setThemeColor}
               helperText="This color will be used throughout your dashboard interface."
             />
+
+            <div>
+              <label htmlFor="productGridColumns" className="mb-2 block text-sm font-medium text-gray-700">
+                Product Grid Columns
+              </label>
+              <select
+                id="productGridColumns"
+                value={productGridColumns}
+                onChange={(event) => setProductGridColumns(event.target.value)}
+                className="block w-full rounded-lg border border-gray-300 px-3 py-2.5 focus:border-transparent focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="2">2 columns</option>
+                <option value="3">3 columns</option>
+                <option value="4">4 columns</option>
+              </select>
+              <p className="mt-2 text-sm text-gray-500">
+                Controls how many product cards are shown per row on the Products page for larger screens.
+              </p>
+            </div>
 
             <div className="pt-4 border-t border-gray-200">
               <button

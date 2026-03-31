@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
       name: company.name,
       logo_url: normalizeUploadUrl(company.logo_url),
       theme_color: company.theme_color,
+      product_grid_columns: Number(company.product_grid_columns || 3),
       created_at: company.created_at,
       updated_at: company.updated_at,
     })),

@@ -39,11 +39,12 @@ export async function buildSession(userId: string, actingCompanyId?: string | nu
       updated_at: new Date(user.updated_at).toISOString(),
     },
     company: company
-      ? {
+        ? {
           id: String(company._id),
           name: String(company.name),
           logo_url: normalizeUploadUrl(company.logo_url),
           theme_color: String(company.theme_color),
+          product_grid_columns: Number(company.product_grid_columns || 3),
           created_at: new Date(company.created_at).toISOString(),
           updated_at: new Date(company.updated_at).toISOString(),
         }

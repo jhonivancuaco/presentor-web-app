@@ -24,6 +24,7 @@ export async function PATCH(request: NextRequest) {
   if (body.name !== undefined) updates.name = body.name;
   if (body.logo_url !== undefined) updates.logo_url = normalizeUploadUrl(body.logo_url);
   if (body.theme_color !== undefined) updates.theme_color = body.theme_color;
+  if (body.product_grid_columns !== undefined) updates.product_grid_columns = Number(body.product_grid_columns || 3);
 
   const company = await Company.findByIdAndUpdate(access.companyId, { ...updates, updated_at: new Date() }, { new: true });
 

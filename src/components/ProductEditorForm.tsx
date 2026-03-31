@@ -17,6 +17,7 @@ interface ProductEditorFormProps {
   showCancel?: boolean;
   submitLabel?: string;
   savingLabel?: string;
+  submitButtonStyle?: React.CSSProperties;
 }
 
 function isImageFile(file: File) {
@@ -35,6 +36,23 @@ function isMediaFile(file: File) {
   );
 }
 
+function getMediaDocumentType(file: File) {
+  const lowerName = file.name.toLowerCase();
+  if (file.type === 'application/pdf' || lowerName.endsWith('.pdf')) {
+    return 'pdf';
+  }
+  if (file.type === 'application/vnd.ms-powerpoint' || lowerName.endsWith('.ppt')) {
+    return 'ppt';
+  }
+  if (
+    file.type === 'application/vnd.openxmlformats-officedocument.presentationml.presentation' ||
+    lowerName.endsWith('.pptx')
+  ) {
+    return 'pptx';
+  }
+  return 'document';
+}
+
 export function ProductEditorForm({
   product = null,
   onSaved,
@@ -42,6 +60,7 @@ export function ProductEditorForm({
   showCancel = true,
   submitLabel = 'Save',
   savingLabel = 'Saving...',
+  submitButtonStyle,
 }: ProductEditorFormProps) {
   const [name, setName] = useState('');
   const [brand, setBrand] = useState('');
@@ -59,6 +78,7 @@ export function ProductEditorForm({
   const [saving, setSaving] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const attachmentInputRef = useRef<HTMLInputElement>(null);
+  const hasPendingUploads = !!imageFile || pendingAttachments.length > 0;
 
   useEffect(() => {
     setName(product?.name || '');
@@ -156,7 +176,15 @@ export function ProductEditorForm({
         pendingAttachments.map(async ({ file }) => {
           const url = await api.uploadProductMedia(file);
           uploadedUrls.push(url);
-          return { name: file.name, url };
+          return {
+            name: file.name,
+            url,
+            source_name: file.name,
+            type: getMediaDocumentType(file),
+            size: file.size,
+            status: 'pending',
+            uploaded_at: new Date().toISOString(),
+          };
         })
       );
 
@@ -397,30 +425,8 @@ export function ProductEditorForm({
           </div>
         </div>
 
-        {(attachments.length > 0 || pendingAttachments.length > 0) && (
+        {pendingAttachments.length > 0 && (
           <div className="mt-3 space-y-2">
-            {attachments.map((attachment) => (
-              <div
-                key={attachment.url}
-                className="flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 px-3 py-2"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <FileText className="h-4 w-4 text-gray-500" />
-                  <span className="truncate text-sm text-gray-800">{attachment.name}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAttachments((current) => current.filter((item) => item.url !== attachment.url));
-                  }}
-                  className="rounded-md p-1 text-gray-500 hover:text-red-600 hover:bg-red-50"
-                  title="Remove attachment"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
-
             {pendingAttachments.map((attachment) => (
               <div
                 key={attachment.id}
@@ -445,11 +451,17 @@ export function ProductEditorForm({
                 </button>
               </div>
             ))}
+
+            {hasPendingUploads ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-900">
+                Pending uploads are ready. Click <span className="font-semibold">{submitLabel}</span> below to save them to this product.
+              </div>
+            ) : null}
           </div>
         )}
       </div>
 
-      <div className="flex space-x-3 pt-4">
+      <div className="sticky bottom-0 z-10 -mx-6 flex space-x-3 border-t border-gray-200 bg-white/95 px-6 pb-1 pt-4 backdrop-blur">
         {showCancel && (
           <button
             type="button"
@@ -462,7 +474,8 @@ export function ProductEditorForm({
         <button
           type="submit"
           disabled={saving}
-          className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          style={submitButtonStyle}
+          className="flex-1 rounded-lg bg-blue-600 px-4 py-2 font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {saving ? savingLabel : submitLabel}
         </button>

@@ -48,9 +48,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const session = await api.getSession();
         setSessionData(session);
       } catch {
-        setUser(null);
-        setProfile(null);
-        setCompany(null);
+        try {
+          const session = await api.refreshSession();
+          setSessionData(session);
+        } catch {
+          setUser(null);
+          setProfile(null);
+          setCompany(null);
+        }
       } finally {
         setLoading(false);
       }
@@ -78,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
-    api.signOut();
+    await api.signOut();
     setUser(null);
     setProfile(null);
     setCompany(null);

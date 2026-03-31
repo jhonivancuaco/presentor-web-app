@@ -13,6 +13,7 @@ const companySchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     logo_url: { type: String, default: null },
     theme_color: { type: String, default: '#007bff' },
+    product_grid_columns: { type: Number, default: 3 },
     created_at: { type: Date, default: () => new Date() },
     updated_at: { type: Date, default: () => new Date() },
   },
@@ -52,6 +53,35 @@ const productSchema = new mongoose.Schema(
           {
             name: { type: String, required: true, trim: true },
             url: { type: String, required: true, trim: true },
+            group_id: { type: String, default: null, trim: true },
+            source_name: { type: String, default: null, trim: true },
+            thumbnail_url: { type: String, default: null, trim: true },
+            type: { type: String, default: null, trim: true },
+            title: { type: String, default: null, trim: true },
+            size: { type: Number, default: null },
+            status: { type: String, default: null, trim: true },
+            uploaded_at: { type: Date, default: null },
+            converted_at: { type: Date, default: null },
+            page_number: { type: Number, default: null },
+            hotspots: {
+              type: [
+                new mongoose.Schema(
+                  {
+                    id: { type: String, required: true, trim: true },
+                    label: { type: String, default: 'Hotspot', trim: true },
+                    x: { type: Number, required: true },
+                    y: { type: Number, required: true },
+                    width: { type: Number, required: true },
+                    height: { type: Number, required: true },
+                    shape: { type: String, default: 'rectangle', trim: true },
+                    target_page_id: { type: String, default: null, trim: true },
+                    target_url: { type: String, default: null, trim: true },
+                  },
+                  { _id: false, versionKey: false }
+                ),
+              ],
+              default: [],
+            },
           },
           { _id: false, versionKey: false }
         ),
@@ -83,11 +113,31 @@ const loginSessionSchema = new mongoose.Schema(
   { versionKey: false }
 );
 
+const activityLogSchema = new mongoose.Schema(
+  {
+    _id: stringId,
+    company_id: { type: String, required: true, index: true },
+    user_id: { type: String, required: true, index: true },
+    user_name: { type: String, required: true, trim: true },
+    user_email: { type: String, required: true, trim: true, lowercase: true },
+    username: { type: String, default: null, trim: true, lowercase: true },
+    session_id: { type: String, default: null, trim: true, index: true },
+    action: { type: String, required: true, trim: true, index: true },
+    resource_type: { type: String, default: 'system', trim: true },
+    resource_id: { type: String, default: null, trim: true },
+    description: { type: String, required: true, trim: true },
+    metadata: { type: mongoose.Schema.Types.Mixed, default: null },
+    created_at: { type: Date, default: () => new Date(), index: true },
+  },
+  { versionKey: false }
+);
+
 if (process.env.NODE_ENV !== 'production') {
   delete mongoose.models.Company;
   delete mongoose.models.AppUser;
   delete mongoose.models.Product;
   delete mongoose.models.LoginSession;
+  delete mongoose.models.ActivityLog;
 }
 
 export const Company = mongoose.model('Company', companySchema);
@@ -95,6 +145,7 @@ export const AppUser = mongoose.model('AppUser', userSchema);
 export const UserProfile = AppUser;
 export const Product = mongoose.model('Product', productSchema);
 export const LoginSession = mongoose.model('LoginSession', loginSessionSchema);
+export const ActivityLog = mongoose.model('ActivityLog', activityLogSchema);
 
 export function toEntity<T extends { _id: string; toObject: () => Record<string, unknown> }>(doc: T) {
   const item = doc.toObject();
@@ -119,6 +170,7 @@ export function toEntity<T extends { _id: string; toObject: () => Record<string,
       return {
         ...candidate,
         url: normalizeUploadUrl(candidate.url as string | null | undefined),
+        thumbnail_url: normalizeUploadUrl(candidate.thumbnail_url as string | null | undefined),
       };
     });
   }

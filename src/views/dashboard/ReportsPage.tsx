@@ -14,6 +14,7 @@ import {
   Tooltip,
 } from 'chart.js';
 import { DashboardLayout } from '../../components/DashboardLayout';
+import { api } from '../../lib/api';
 
 ChartJS.register(
   BarElement,
@@ -81,6 +82,7 @@ export function ReportsPage() {
   const [report, setReport] = useState<ReportsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [exporting, setExporting] = useState<'csv' | 'excel' | ''>('');
 
   useEffect(() => {
     const loadReport = async () => {
@@ -88,12 +90,7 @@ export function ReportsPage() {
       setError('');
 
       try {
-        const response = await fetch('/api/reports/overview');
-        if (!response.ok) {
-          throw new Error('Failed to load reports.');
-        }
-
-        const payload = (await response.json()) as ReportsResponse;
+        const payload = await api.getReportsOverview<ReportsResponse>();
         setReport(payload);
       } catch (loadError) {
         setError((loadError as Error).message);
@@ -161,6 +158,11 @@ export function ReportsPage() {
     []
   );
 
+  const highestDailySessions = useMemo(
+    () => (report?.rows || []).reduce((max, row) => Math.max(max, Number(row.sessions || 0)), 0),
+    [report?.rows]
+  );
+
   const methodChartData = useMemo(
     () => ({
       labels: (report?.methodBreakdown || []).map((item) => formatLabel(item.label)),
@@ -195,16 +197,53 @@ export function ReportsPage() {
 
   return (
     <DashboardLayout currentPage="reports">
-      <div className="max-w-7xl mx-auto space-y-6">
+      <div className="mx-auto space-y-6">
         <div className="rounded-xl bg-white p-6 shadow-sm">
-          <h1 className="text-2xl font-semibold text-gray-900">Logs and Reports</h1>
-          <p className="mt-1 text-sm text-gray-600">
-            Reference-inspired reporting view using the current company data model for sessions, users,
-            and products over the last 30 days.
-          </p>
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div>
+              <h1 className="text-2xl font-semibold text-gray-900">Logs and Reports</h1>
+              <p className="mt-1 text-sm text-gray-600">
+                Reference-inspired reporting view using the current company data model for sessions, users,
+                and products over the last 30 days.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={loading || exporting !== ''}
+                onClick={async () => {
+                  setExporting('csv');
+                  try {
+                    await api.exportReports('csv');
+                  } finally {
+                    setExporting('');
+                  }
+                }}
+                className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {exporting === 'csv' ? 'Exporting CSV...' : 'Export CSV'}
+              </button>
+              <button
+                type="button"
+                disabled={loading || exporting !== ''}
+                onClick={async () => {
+                  setExporting('excel');
+                  try {
+                    await api.exportReports('excel');
+                  } finally {
+                    setExporting('');
+                  }
+                }}
+                className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {exporting === 'excel' ? 'Exporting Excel...' : 'Export Excel'}
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-xl bg-white p-6 shadow-sm">
             <div className="text-sm text-gray-600">Total Sessions</div>
             <div className="mt-2 text-3xl font-bold text-gray-900">
@@ -223,13 +262,19 @@ export function ReportsPage() {
               {loading ? '-' : report?.totals.products || 0}
             </div>
           </div>
+          <div className="rounded-xl bg-white p-6 shadow-sm">
+            <div className="text-sm text-gray-600">Highest Daily Sessions</div>
+            <div className="mt-2 text-3xl font-bold text-gray-900">
+              {loading ? '-' : highestDailySessions}
+            </div>
+          </div>
         </div>
 
         <div className="rounded-xl bg-white p-6 shadow-sm">
           <div className="mb-4">
-            <h2 className="text-lg font-semibold text-gray-900">Daily Growth</h2>
+            <h2 className="text-lg font-semibold text-gray-900">Session Logs</h2>
             <p className="text-sm text-gray-600">
-              Sessions, users, and products per day from day -30 to today.
+              Daily sessions, users, and products from day -30 to today.
               {report?.range?.timezone ? ` Timezone: ${report.range.timezone}.` : ''}
             </p>
           </div>

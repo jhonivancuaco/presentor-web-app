@@ -57,6 +57,7 @@ export async function POST(request: NextRequest) {
       name: companyName,
       logo_url: normalizeUploadUrl(companyLogo) || null,
       theme_color: themeColor || '#007bff',
+      product_grid_columns: 3,
       updated_at: new Date(),
     });
     companyId = company._id;

@@ -6,6 +6,7 @@ import {
   Users,
   Package,
   Building2,
+  Lock,
   History,
   BarChart3,
   LogOut,
@@ -39,6 +40,7 @@ const navItems: NavItem[] = [
   { id: 'logins', label: 'Logins', icon: History, path: '/dashboard/logins', requiresUsersAccess: true },
   { id: 'reports', label: 'Reports', icon: BarChart3, path: '/dashboard/reports', requiresUsersAccess: true },
   { id: 'products', label: 'Products', icon: Package, path: '/dashboard/products' },
+  { id: 'account-settings', label: 'Account Settings', icon: Lock, path: '/dashboard/account-settings' },
   { id: 'settings', label: 'Company Settings', icon: Building2, path: '/dashboard/settings', requiresCompanyAccess: true },
 ];
 
@@ -226,7 +228,7 @@ export function DashboardLayout({ children, currentPage }: DashboardLayoutProps)
       )}
 
       <div className="lg:ml-64 pt-16">
-        <main className="p-6">
+        <main className="p-4 lg:p-5 xl:p-6">
           {children}
         </main>
       </div>

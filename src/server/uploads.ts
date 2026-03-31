@@ -3,6 +3,8 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 const PUBLIC_UPLOADS_DIR = path.resolve(process.cwd(), 'public/uploads');
+const LEGACY_UPLOADS_PREFIX = '/uploads/';
+const API_UPLOADS_PREFIX = '/api/uploads/file/';
 
 interface UploadOptions {
   directory: string;
@@ -43,6 +45,28 @@ function ensureUploadsDir(directory: string) {
   return fullPath;
 }
 
+function toApiUploadUrl(relativePath: string) {
+  return `${API_UPLOADS_PREFIX}${String(relativePath || '').replace(/^\/+/, '')}`;
+}
+
+function getRelativeUploadPath(url: string, origin: string) {
+  const parsed = new URL(url, origin);
+
+  if (parsed.pathname.startsWith(API_UPLOADS_PREFIX)) {
+    return parsed.pathname.slice(API_UPLOADS_PREFIX.length);
+  }
+
+  if (parsed.pathname.startsWith(LEGACY_UPLOADS_PREFIX)) {
+    return parsed.pathname.slice(LEGACY_UPLOADS_PREFIX.length);
+  }
+
+  throw new Error('Invalid upload url');
+}
+
+export function getUploadsDir(directory: string) {
+  return ensureUploadsDir(directory);
+}
+
 function extensionFor(file: UploadFile, defaultExtension: string) {
   const fromName = path.extname(file.name || '').toLowerCase();
   if (fromName) {
@@ -78,7 +102,27 @@ export async function saveUpload(file: UploadFile, origin: string, options: Uplo
   const buffer = Buffer.from(await file.arrayBuffer());
   await fs.promises.writeFile(destination, buffer);
 
-  return `/uploads/${options.directory}/${filename}`;
+  return toApiUploadUrl(`${options.directory}/${filename}`);
+}
+
+export async function saveGeneratedUpload(
+  buffer: Buffer,
+  options: {
+    directory: string;
+    extension?: string;
+    filenamePrefix?: string;
+  }
+) {
+  const targetDirectory = ensureUploadsDir(options.directory);
+  const extension = String(options.extension || '.png').startsWith('.')
+    ? String(options.extension || '.png')
+    : `.${String(options.extension || 'png')}`;
+  const prefix = String(options.filenamePrefix || 'generated').replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
+  const filename = `${Date.now()}-${prefix}-${randomUUID()}${extension}`;
+  const destination = path.join(targetDirectory, filename);
+
+  await fs.promises.writeFile(destination, buffer);
+  return toApiUploadUrl(`${options.directory}/${filename}`);
 }
 
 export function normalizeUploadUrl(url: string | null | undefined) {
@@ -91,14 +135,21 @@ export function normalizeUploadUrl(url: string | null | undefined) {
     return null;
   }
 
-  if (trimmed.startsWith('/uploads/')) {
+  if (trimmed.startsWith(API_UPLOADS_PREFIX)) {
     return trimmed;
+  }
+
+  if (trimmed.startsWith(LEGACY_UPLOADS_PREFIX)) {
+    return toApiUploadUrl(trimmed.slice(LEGACY_UPLOADS_PREFIX.length));
   }
 
   try {
     const parsed = new URL(trimmed);
-    if (parsed.pathname.startsWith('/uploads/')) {
+    if (parsed.pathname.startsWith(API_UPLOADS_PREFIX)) {
       return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+    if (parsed.pathname.startsWith(LEGACY_UPLOADS_PREFIX)) {
+      return `${toApiUploadUrl(parsed.pathname.slice(LEGACY_UPLOADS_PREFIX.length))}${parsed.search}${parsed.hash}`;
     }
   } catch {
     // Leave non-URL values unchanged.
@@ -112,13 +163,7 @@ export async function deleteUploadByUrl(url: string, origin: string) {
     throw new Error('Missing upload url');
   }
 
-  const parsed = new URL(url, origin);
-  const expectedPrefix = '/uploads/';
-  if (!parsed.pathname.startsWith(expectedPrefix)) {
-    throw new Error('Invalid upload url');
-  }
-
-  const relativePath = parsed.pathname.slice(expectedPrefix.length);
+  const relativePath = getRelativeUploadPath(url, origin);
   const fullPath = path.normalize(path.join(PUBLIC_UPLOADS_DIR, relativePath));
 
   if (!fullPath.startsWith(PUBLIC_UPLOADS_DIR)) {
@@ -128,4 +173,19 @@ export async function deleteUploadByUrl(url: string, origin: string) {
   if (fs.existsSync(fullPath)) {
     await fs.promises.unlink(fullPath);
   }
+}
+
+export function resolveUploadPath(url: string, origin = 'http://localhost') {
+  if (!url || typeof url !== 'string') {
+    throw new Error('Missing upload url');
+  }
+
+  const relativePath = getRelativeUploadPath(url, origin);
+  const fullPath = path.normalize(path.join(PUBLIC_UPLOADS_DIR, relativePath));
+
+  if (!fullPath.startsWith(PUBLIC_UPLOADS_DIR)) {
+    throw new Error('Invalid upload path');
+  }
+
+  return fullPath;
 }

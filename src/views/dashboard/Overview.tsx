@@ -71,7 +71,7 @@ export function Overview() {
 
   return (
     <DashboardLayout currentPage="overview">
-      <div className="max-w-7xl mx-auto">
+      <div className="mx-auto">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Dashboard Overview</h1>
           <p className="text-gray-600">Welcome back! Here's what's happening with your business.</p>
